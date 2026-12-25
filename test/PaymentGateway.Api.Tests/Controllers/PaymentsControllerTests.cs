@@ -252,6 +252,27 @@ public class PaymentsControllerTests
         Assert.NotEmpty(result.Errors);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("{invalid-json")]
+    public async Task ProcessPayment_MalformedOrEmptyJson_Returns400RejectedWithoutCallingBank(string payload)
+    {
+        FakeBankClient bankClient = new();
+        using WebApplicationFactory<PaymentsController> factory = CreateFactory(bankClient: bankClient);
+        using HttpClient client = factory.CreateClient();
+
+        using StringContent content = new(payload, Encoding.UTF8, "application/json");
+
+        HttpResponseMessage response = await client.PostAsync("/api/Payments", content);
+        RejectedPaymentResponse? result = await response.Content.ReadFromJsonAsync<RejectedPaymentResponse>(JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal(PaymentStatus.Rejected, result!.Status);
+        Assert.NotEmpty(result.Errors);
+        Assert.Equal(0, bankClient.CallCount);
+    }
+
     [Fact]
     public async Task SwaggerDocument_ContainsValidPostPaymentRequestExample()
     {

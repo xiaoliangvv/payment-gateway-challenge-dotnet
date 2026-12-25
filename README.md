@@ -4,23 +4,34 @@ ASP.NET Core 8 Web API implementation for the Checkout.com Payment Gateway chall
 
 ## Running Locally
 
+### Option A: Run everything with Docker Compose
+
+```bash
+docker compose up -d --build
+```
+The API is available at `http://localhost:5067` (Swagger UI at `http://localhost:5067/swagger`, health check at `http://localhost:5067/health`), connected to the bank simulator over the Docker network.
+
+### Option B: Run the API locally with .NET SDK
+
 1. Start the bank simulator:
    ```bash
-   docker compose up -d
+   docker compose up -d bank_simulator
    ```
 2. Run the API:
    ```bash
    dotnet run --project src/PaymentGateway.Api
    ```
    Swagger UI is available at `https://localhost:7092/swagger` (or `http://localhost:5067/swagger`).
-3. Run automated tests:
-   ```bash
-   # Unit & in-process integration tests (no Docker required)
-   dotnet test --filter "Category!=E2E"
 
-   # End-to-end tests against a live running API + bank simulator (default: http://localhost:5067, override via PaymentGateway__BaseUrl)
-   dotnet test --filter "Category=E2E"
-   ```
+### Running Automated Tests
+
+```bash
+# Unit & in-process integration tests (no Docker required)
+dotnet test --filter "Category!=E2E"
+
+# End-to-end tests against a live running API + bank simulator (default: http://localhost:5067, override via PaymentGateway__BaseUrl)
+dotnet test --filter "Category=E2E"
+```
 
 ## API Endpoints
 

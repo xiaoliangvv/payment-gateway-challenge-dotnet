@@ -97,6 +97,52 @@ public class BankSimulatorClientTests
     }
 
     [Fact]
+    public async Task ProcessPaymentAsync_BadRequest_ThrowsBankClientExceptionWithStatusCode()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)));
+
+        using HttpClient httpClient = new(handler) { BaseAddress = new Uri("http://localhost:8080/") };
+        BankSimulatorClient client = new(httpClient, NullLogger<BankSimulatorClient>.Instance);
+
+        BankClientException ex = await Assert.ThrowsAsync<BankClientException>(
+            () => client.ProcessPaymentAsync(CreateRequest()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProcessPaymentAsync_Timeout_ThrowsBankClientException()
+    {
+        StubHttpMessageHandler handler = new((_, _) =>
+            throw new TaskCanceledException("The request timed out."));
+
+        using HttpClient httpClient = new(handler) { BaseAddress = new Uri("http://localhost:8080/") };
+        BankSimulatorClient client = new(httpClient, NullLogger<BankSimulatorClient>.Instance);
+
+        BankClientException ex = await Assert.ThrowsAsync<BankClientException>(
+            () => client.ProcessPaymentAsync(CreateRequest()));
+
+        Assert.Contains("timed out", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ProcessPaymentAsync_CallerCancellation_PropagatesOperationCanceledException()
+    {
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        StubHttpMessageHandler handler = new((_, ct) =>
+            Task.FromCanceled<HttpResponseMessage>(ct));
+
+        using HttpClient httpClient = new(handler) { BaseAddress = new Uri("http://localhost:8080/") };
+        BankSimulatorClient client = new(httpClient, NullLogger<BankSimulatorClient>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.ProcessPaymentAsync(CreateRequest(), cts.Token));
+    }
+
+    [Fact]
     public async Task ProcessPaymentAsync_NetworkFailure_ThrowsBankClientException()
     {
         StubHttpMessageHandler handler = new((_, _) =>
