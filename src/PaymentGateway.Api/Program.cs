@@ -29,21 +29,27 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
     options.InvalidModelStateResponseFactory = context =>
     {
-        List<string> errors = context.ModelState
+        List<ValidationError> errors = context.ModelState
             .Where(kvp => kvp.Value?.Errors.Count > 0)
             .Select(kvp =>
             {
                 string field = kvp.Key.TrimStart('$', '.');
                 return string.IsNullOrWhiteSpace(field) || field == "request"
-                    ? "Invalid request payload. Ensure the body is valid JSON with expected field types."
-                    : $"Invalid value for field '{field}'.";
+                    ? new ValidationError(
+                        "request",
+                        ValidationErrorCodes.InvalidPayload,
+                        "Invalid request payload. Ensure the body is valid JSON with expected field types.")
+                    : new ValidationError(
+                        field,
+                        ValidationErrorCodes.InvalidFieldFormat,
+                        $"Invalid value for field '{field}'.");
             })
             .Distinct()
             .ToList();
 
         if (errors.Count == 0)
         {
-            errors.Add("Invalid request payload.");
+            errors.Add(new ValidationError("request", ValidationErrorCodes.InvalidPayload, "Invalid request payload."));
         }
 
         return new BadRequestObjectResult(new RejectedPaymentResponse

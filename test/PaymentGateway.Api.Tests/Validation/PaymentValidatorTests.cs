@@ -1,4 +1,5 @@
 using PaymentGateway.Api.Models.Requests;
+using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Validation;
 
 namespace PaymentGateway.Api.Tests.Validation;
@@ -46,7 +47,7 @@ public class PaymentValidatorTests
         request.Currency = currency;
         request.Cvv = cvv;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
         Assert.Empty(errors);
     }
@@ -58,124 +59,124 @@ public class PaymentValidatorTests
         request.ExpiryMonth = 6;
         request.ExpiryYear = 2026;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
         Assert.Empty(errors);
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("1234567890123")]
-    [InlineData("12345678901234567890")]
-    [InlineData("1234567890123a")]
-    [InlineData("1234 5678 9012 3456")]
-    public void Validate_InvalidCardNumber_ReturnsError(string? cardNumber)
+    [InlineData(null, ValidationErrorCodes.CardNumberRequired)]
+    [InlineData("", ValidationErrorCodes.CardNumberRequired)]
+    [InlineData("1234567890123", ValidationErrorCodes.CardNumberInvalidLength)]
+    [InlineData("12345678901234567890", ValidationErrorCodes.CardNumberInvalidLength)]
+    [InlineData("1234567890123a", ValidationErrorCodes.CardNumberNotNumeric)]
+    [InlineData("1234 5678 9012 3456", ValidationErrorCodes.CardNumberNotNumeric)]
+    public void Validate_InvalidCardNumber_ReturnsExpectedErrorCode(string? cardNumber, string expectedCode)
     {
         PostPaymentRequest request = CreateValidRequest();
         request.CardNumber = cardNumber;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.NotEmpty(errors);
+        Assert.Contains(errors, e => e.Field == "cardNumber" && e.Code == expectedCode);
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(0)]
-    [InlineData(13)]
-    [InlineData(-1)]
-    public void Validate_InvalidExpiryMonth_ReturnsError(int? expiryMonth)
+    [InlineData(null, ValidationErrorCodes.ExpiryMonthRequired)]
+    [InlineData(0, ValidationErrorCodes.ExpiryMonthOutOfRange)]
+    [InlineData(13, ValidationErrorCodes.ExpiryMonthOutOfRange)]
+    [InlineData(-1, ValidationErrorCodes.ExpiryMonthOutOfRange)]
+    public void Validate_InvalidExpiryMonth_ReturnsExpectedErrorCode(int? expiryMonth, string expectedCode)
     {
         PostPaymentRequest request = CreateValidRequest();
         request.ExpiryMonth = expiryMonth;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.NotEmpty(errors);
+        Assert.Contains(errors, e => e.Field == "expiryMonth" && e.Code == expectedCode);
     }
 
     [Theory]
     [InlineData(5, 2026)]
     [InlineData(12, 2025)]
     [InlineData(1, 2020)]
-    public void Validate_PastExpiryDate_ReturnsError(int expiryMonth, int expiryYear)
+    public void Validate_PastExpiryDate_ReturnsCardExpiredErrorCode(int expiryMonth, int expiryYear)
     {
         PostPaymentRequest request = CreateValidRequest();
         request.ExpiryMonth = expiryMonth;
         request.ExpiryYear = expiryYear;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.Contains(errors, e => e.Contains("Expiry date must be in the future", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Field == "expiryDate" && e.Code == ValidationErrorCodes.CardExpired);
     }
 
     [Fact]
-    public void Validate_MissingExpiryYear_ReturnsError()
+    public void Validate_MissingExpiryYear_ReturnsRequiredErrorCode()
     {
         PostPaymentRequest request = CreateValidRequest();
         request.ExpiryYear = null;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.NotEmpty(errors);
+        Assert.Contains(errors, e => e.Field == "expiryYear" && e.Code == ValidationErrorCodes.ExpiryYearRequired);
     }
 
     [Fact]
-    public void Validate_ExpiryYearExceedsFourDigits_ReturnsError()
+    public void Validate_ExpiryYearExceedsFourDigits_ReturnsInvalidFormatErrorCode()
     {
         PostPaymentRequest request = CreateValidRequest();
         request.ExpiryYear = 10000;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.Contains(errors, e => e.Contains("4-digit year", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Field == "expiryYear" && e.Code == ValidationErrorCodes.ExpiryYearInvalidFormat);
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("GB")]
-    [InlineData("GBPP")]
-    [InlineData("JPY")]
-    [InlineData("gbp")]
-    public void Validate_InvalidCurrency_ReturnsError(string? currency)
+    [InlineData(null, ValidationErrorCodes.CurrencyRequired)]
+    [InlineData("", ValidationErrorCodes.CurrencyRequired)]
+    [InlineData("GB", ValidationErrorCodes.CurrencyInvalidLength)]
+    [InlineData("GBPP", ValidationErrorCodes.CurrencyInvalidLength)]
+    [InlineData("JPY", ValidationErrorCodes.CurrencyUnsupported)]
+    [InlineData("gbp", ValidationErrorCodes.CurrencyUnsupported)]
+    public void Validate_InvalidCurrency_ReturnsExpectedErrorCode(string? currency, string expectedCode)
     {
         PostPaymentRequest request = CreateValidRequest();
         request.Currency = currency;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.NotEmpty(errors);
+        Assert.Contains(errors, e => e.Field == "currency" && e.Code == expectedCode);
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(0)]
-    [InlineData(-100)]
-    public void Validate_InvalidAmount_ReturnsError(int? amount)
+    [InlineData(null, ValidationErrorCodes.AmountRequired)]
+    [InlineData(0, ValidationErrorCodes.AmountMustBePositive)]
+    [InlineData(-100, ValidationErrorCodes.AmountMustBePositive)]
+    public void Validate_InvalidAmount_ReturnsExpectedErrorCode(int? amount, string expectedCode)
     {
         PostPaymentRequest request = CreateValidRequest();
         request.Amount = amount;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.NotEmpty(errors);
+        Assert.Contains(errors, e => e.Field == "amount" && e.Code == expectedCode);
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("12")]
-    [InlineData("12345")]
-    [InlineData("12a")]
-    public void Validate_InvalidCvv_ReturnsError(string? cvv)
+    [InlineData(null, ValidationErrorCodes.CvvRequired)]
+    [InlineData("", ValidationErrorCodes.CvvRequired)]
+    [InlineData("12", ValidationErrorCodes.CvvInvalidLength)]
+    [InlineData("12345", ValidationErrorCodes.CvvInvalidLength)]
+    [InlineData("12a", ValidationErrorCodes.CvvNotNumeric)]
+    public void Validate_InvalidCvv_ReturnsExpectedErrorCode(string? cvv, string expectedCode)
     {
         PostPaymentRequest request = CreateValidRequest();
         request.Cvv = cvv;
 
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
 
-        Assert.NotEmpty(errors);
+        Assert.Contains(errors, e => e.Field == "cvv" && e.Code == expectedCode);
     }
 }

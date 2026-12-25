@@ -32,7 +32,7 @@ public class PaymentService : IPaymentService
 
     public async Task<ProcessPaymentResult> ProcessPaymentAsync(PostPaymentRequest request, CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<string> errors = _validator.Validate(request);
+        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
         if (errors.Count > 0)
         {
             _metrics?.RecordPayment("rejected");

@@ -1,8 +1,9 @@
 using PaymentGateway.Api.Models.Requests;
+using PaymentGateway.Api.Models.Responses;
 
 namespace PaymentGateway.Api.Validation;
 
 public interface IPaymentValidator
 {
-    IReadOnlyList<string> Validate(PostPaymentRequest request);
+    IReadOnlyList<ValidationError> Validate(PostPaymentRequest request);
 }

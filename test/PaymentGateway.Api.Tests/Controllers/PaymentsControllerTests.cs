@@ -18,6 +18,7 @@ using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Observability;
 using PaymentGateway.Api.Repositories;
+using PaymentGateway.Api.Validation;
 
 namespace PaymentGateway.Api.Tests.Controllers;
 
@@ -203,7 +204,9 @@ public class PaymentsControllerTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.NotNull(result);
         Assert.Equal(PaymentStatus.Rejected, result!.Status);
-        Assert.NotEmpty(result.Errors);
+        Assert.Contains(result.Errors, e => e.Field == "cardNumber" && e.Code == ValidationErrorCodes.CardNumberInvalidLength);
+        Assert.Contains(result.Errors, e => e.Field == "currency" && e.Code == ValidationErrorCodes.CurrencyUnsupported);
+        Assert.Contains(result.Errors, e => e.Field == "amount" && e.Code == ValidationErrorCodes.AmountMustBePositive);
         Assert.Equal(0, bankClient.CallCount);
     }
 
@@ -250,8 +253,8 @@ public class PaymentsControllerTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.NotNull(result);
         Assert.Equal(PaymentStatus.Rejected, result!.Status);
-        Assert.NotEmpty(result.Errors);
-        Assert.All(result.Errors, e => Assert.DoesNotContain("System.", e, StringComparison.Ordinal));
+        Assert.Contains(result.Errors, e => e.Field == "amount" && e.Code == ValidationErrorCodes.InvalidFieldFormat);
+        Assert.All(result.Errors, e => Assert.DoesNotContain("System.", e.Message, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -271,7 +274,7 @@ public class PaymentsControllerTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.NotNull(result);
         Assert.Equal(PaymentStatus.Rejected, result!.Status);
-        Assert.NotEmpty(result.Errors);
+        Assert.Contains(result.Errors, e => e.Code == ValidationErrorCodes.InvalidPayload);
         Assert.Equal(0, bankClient.CallCount);
     }
 

@@ -6,7 +6,7 @@ public class ProcessPaymentResult
 {
     public ProcessPaymentOutcome Outcome { get; private init; }
     public PostPaymentResponse? Payment { get; private init; }
-    public IReadOnlyList<string> Errors { get; private init; } = [];
+    public IReadOnlyList<ValidationError> Errors { get; private init; } = [];
 
     public static ProcessPaymentResult Processed(PostPaymentResponse payment)
     {
@@ -17,7 +17,7 @@ public class ProcessPaymentResult
         };
     }
 
-    public static ProcessPaymentResult Rejected(IReadOnlyList<string> errors)
+    public static ProcessPaymentResult Rejected(IReadOnlyList<ValidationError> errors)
     {
         return new ProcessPaymentResult
         {
