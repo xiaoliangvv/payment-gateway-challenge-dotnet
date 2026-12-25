@@ -125,7 +125,7 @@ public class PaymentGatewayE2ETests : IClassFixture<PaymentGatewayE2ETests.LiveA
         ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(JsonOptions);
         Assert.NotNull(problem);
         Assert.Equal((int)HttpStatusCode.BadGateway, problem!.Status);
-        Assert.Equal("Acquiring bank error", problem.Title);
+        Assert.Equal("Bad Gateway", problem.Title);
     }
 
     [Fact]

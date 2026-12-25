@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -10,9 +11,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using PaymentGateway.Api.Clients;
 using PaymentGateway.Api.Controllers;
+using PaymentGateway.Api.Middleware;
 using PaymentGateway.Api.Models;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Observability;
 using PaymentGateway.Api.Repositories;
 
 namespace PaymentGateway.Api.Tests.Controllers;
@@ -273,5 +276,94 @@ public class PaymentsControllerTests
         Assert.Equal("GBP", example.GetProperty("currency").GetString());
         Assert.Equal(1050, example.GetProperty("amount").GetInt32());
         Assert.Equal("123", example.GetProperty("cvv").GetString());
+    }
+
+    [Fact]
+    public async Task HealthEndpoint_Returns200Healthy()
+    {
+        using WebApplicationFactory<PaymentsController> factory = CreateFactory();
+        using HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.GetAsync("/health");
+        string body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", body);
+    }
+
+    [Fact]
+    public async Task ProcessPayment_RecordsPaymentProcessedMetric()
+    {
+        List<(long Value, string? Outcome)> recorded = [];
+
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == PaymentMetrics.MeterName && instrument.Name == "payments.processed")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
+        {
+            string? outcome = null;
+            foreach (KeyValuePair<string, object?> tag in tags)
+            {
+                if (tag.Key == "outcome")
+                {
+                    outcome = tag.Value?.ToString();
+                }
+            }
+
+            recorded.Add((measurement, outcome));
+        });
+        listener.Start();
+
+        using WebApplicationFactory<PaymentsController> factory = CreateFactory();
+        using HttpClient client = factory.CreateClient();
+
+        PostPaymentRequest request = new()
+        {
+            CardNumber = "2222405343248877",
+            ExpiryMonth = 12,
+            ExpiryYear = DateTime.UtcNow.Year + 2,
+            Currency = "GBP",
+            Amount = 1050,
+            Cvv = "123"
+        };
+
+        HttpResponseMessage response = await client.PostAsJsonAsync("/api/Payments", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(recorded, m => m.Value == 1 && m.Outcome == "authorized");
+    }
+
+    [Fact]
+    public async Task CorrelationIdHeader_WhenProvided_IsEchoedInResponse()
+    {
+        using WebApplicationFactory<PaymentsController> factory = CreateFactory();
+        using HttpClient client = factory.CreateClient();
+
+        using HttpRequestMessage request = new(HttpMethod.Get, "/health");
+        request.Headers.Add(CorrelationIdMiddleware.HeaderName, "demo-req-123");
+
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues(CorrelationIdMiddleware.HeaderName, out IEnumerable<string>? values));
+        Assert.Equal("demo-req-123", Assert.Single(values!));
+    }
+
+    [Fact]
+    public async Task CorrelationIdHeader_WhenOmitted_IsGeneratedInResponse()
+    {
+        using WebApplicationFactory<PaymentsController> factory = CreateFactory();
+        using HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues(CorrelationIdMiddleware.HeaderName, out IEnumerable<string>? values));
+        Assert.False(string.IsNullOrWhiteSpace(Assert.Single(values!)));
     }
 }

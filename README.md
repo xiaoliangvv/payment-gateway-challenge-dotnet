@@ -29,6 +29,7 @@ ASP.NET Core 8 Web API implementation for the Checkout.com Payment Gateway chall
   - `400 Bad Request`: Validation failed (`Rejected` with error list; bank is not called and payment is not stored).
   - `502 Bad Gateway`: Acquiring bank simulator returned `503`, invalid payload, or was unreachable (`ProblemDetails`).
 - `GET /api/Payments/{id}` — Retrieves a previously processed payment by its GUID (`200 OK` or `404 Not Found`).
+- `GET /health` — Health check endpoint returning `200 OK` (`Healthy`) for liveness/readiness probes.
 
 ### Sample Requests (`curl`)
 
@@ -117,6 +118,7 @@ C4Component
 
 - **Supported currencies**: Validates against 3 uppercase ISO 4217 currency codes: `GBP`, `USD`, and `EUR`.
 - **Expiry date**: A card expiring in the current month and year is considered valid through the end of that month (`(year > now.Year) || (year == now.Year && month >= now.Month)`).
+- **Amount**: Must be a positive integer (`> 0`) in the minor currency unit; zero and negative amounts are rejected.
 - **Card number & CVV types**: Stored/accepted as `string` rather than `int` to avoid integer overflow and preserve leading zeros (e.g., `CardNumberLastFour = "0015"`, `Cvv = "012"`).
 - **Security / PCI-DSS awareness**: Full card numbers and CVVs are never stored, returned in responses, or written to logs.
 - **Enum serialization**: `PaymentStatus` is serialized as string (`"Authorized"`, `"Declined"`, `"Rejected"`) via `JsonStringEnumConverter`.
@@ -132,10 +134,3 @@ The current implementation is intentionally kept lightweight for the challenge s
 - **Resilience & bank routing**: Add timeout and circuit-breaker policies around `IBankClient` (e.g., via `Microsoft.Extensions.Http.Resilience` / Polly) while avoiding blind retries on non-idempotent `POST` payment requests, and extend `IBankClient` to support multi-acquirer routing.
 - **Observability & operations**: Expose dedicated `/health/live` and `/health/ready` endpoints for Kubernetes/CI readiness probes, and integrate OpenTelemetry for distributed tracing, payment success/latency metrics, and centralized structured logging.
 - **CI/CD quality gates**: Run `dotnet test --filter "Category!=E2E"` on pull requests for fast feedback, then run `dotnet test --filter "Category=E2E"` against a deployed staging environment (`PaymentGateway__BaseUrl`) as a release gate before promoting to production.
-
-
-## Future Production Considerations
-
-- Persist payments in a durable database with indexing and encryption at rest.
-- Support `Idempotency-Key` headers to prevent duplicate charges on merchant retries.
-- Add resilience policies (e.g., circuit breaker, bounded retries) and merchant authentication/authorization.

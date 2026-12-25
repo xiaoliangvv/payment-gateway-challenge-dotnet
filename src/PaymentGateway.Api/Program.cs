@@ -3,7 +3,9 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 
 using PaymentGateway.Api.Clients;
+using PaymentGateway.Api.Middleware;
 using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Observability;
 using PaymentGateway.Api.Repositories;
 using PaymentGateway.Api.Services;
 using PaymentGateway.Api.Swagger;
@@ -21,6 +23,7 @@ builder.Services.AddControllers()
     });
 
 builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks();
 
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
@@ -46,6 +49,7 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<PaymentMetrics>();
 builder.Services.AddSingleton<IPaymentsRepository, PaymentsRepository>();
 builder.Services.AddSingleton<IPaymentValidator, PaymentValidator>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
@@ -59,6 +63,7 @@ builder.Services.AddHttpClient<IBankClient, BankSimulatorClient>(client =>
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
@@ -73,5 +78,6 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 app.Run();

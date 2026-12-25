@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using PaymentGateway.Api.Clients;
+using PaymentGateway.Api.Observability;
 
 namespace PaymentGateway.Api.Tests.Clients;
 
@@ -134,5 +136,73 @@ public class BankSimulatorClientTests
         BankSimulatorClient client = new(httpClient, NullLogger<BankSimulatorClient>.Instance);
 
         await Assert.ThrowsAsync<BankClientException>(() => client.ProcessPaymentAsync(CreateRequest()));
+    }
+
+    private sealed class TestMeterFactory : IMeterFactory
+    {
+        private readonly List<Meter> _meters = [];
+
+        public Meter Create(MeterOptions options)
+        {
+            Meter meter = new(options);
+            _meters.Add(meter);
+            return meter;
+        }
+
+        public void Dispose()
+        {
+            foreach (Meter meter in _meters)
+            {
+                meter.Dispose();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ProcessPaymentAsync_Success_RecordsBankDurationMetric()
+    {
+        List<(double DurationMs, string? Result)> recorded = [];
+
+        using TestMeterFactory meterFactory = new();
+        PaymentMetrics metrics = new(meterFactory);
+
+        using MeterListener listener = new();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == PaymentMetrics.MeterName && instrument.Name == "bank.request.duration")
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<double>((instrument, measurement, tags, _) =>
+        {
+            string? result = null;
+            foreach (KeyValuePair<string, object?> tag in tags)
+            {
+                if (tag.Key == "result")
+                {
+                    result = tag.Value?.ToString();
+                }
+            }
+
+            recorded.Add((measurement, result));
+        });
+        listener.Start();
+
+        StubHttpMessageHandler handler = new((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"authorized":true,"authorization_code":"abc"}""",
+                    Encoding.UTF8,
+                    "application/json")
+            }));
+
+        using HttpClient httpClient = new(handler) { BaseAddress = new Uri("http://localhost:8080/") };
+        BankSimulatorClient client = new(httpClient, NullLogger<BankSimulatorClient>.Instance, metrics);
+
+        await client.ProcessPaymentAsync(CreateRequest());
+
+        Assert.Contains(recorded, m => m.DurationMs >= 0 && m.Result == "success");
     }
 }

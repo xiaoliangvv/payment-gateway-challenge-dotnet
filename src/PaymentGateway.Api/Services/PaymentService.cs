@@ -2,6 +2,7 @@ using PaymentGateway.Api.Clients;
 using PaymentGateway.Api.Models;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Observability;
 using PaymentGateway.Api.Repositories;
 using PaymentGateway.Api.Validation;
 
@@ -13,17 +14,20 @@ public class PaymentService : IPaymentService
     private readonly IBankClient _bankClient;
     private readonly IPaymentsRepository _paymentsRepository;
     private readonly ILogger<PaymentService> _logger;
+    private readonly PaymentMetrics? _metrics;
 
     public PaymentService(
         IPaymentValidator validator,
         IBankClient bankClient,
         IPaymentsRepository paymentsRepository,
-        ILogger<PaymentService> logger)
+        ILogger<PaymentService> logger,
+        PaymentMetrics? metrics = null)
     {
         _validator = validator;
         _bankClient = bankClient;
         _paymentsRepository = paymentsRepository;
         _logger = logger;
+        _metrics = metrics;
     }
 
     public async Task<ProcessPaymentResult> ProcessPaymentAsync(PostPaymentRequest request, CancellationToken cancellationToken = default)
@@ -31,6 +35,10 @@ public class PaymentService : IPaymentService
         IReadOnlyList<string> errors = _validator.Validate(request);
         if (errors.Count > 0)
         {
+            _metrics?.RecordPayment("rejected");
+            _logger.LogWarning(
+                "Payment request rejected with {ErrorCount} validation error(s).",
+                errors.Count);
             return ProcessPaymentResult.Rejected(errors);
         }
 
@@ -57,6 +65,7 @@ public class PaymentService : IPaymentService
         }
         catch (BankClientException)
         {
+            _metrics?.RecordPayment("bank_unavailable");
             return ProcessPaymentResult.BankUnavailable();
         }
 
@@ -70,6 +79,7 @@ public class PaymentService : IPaymentService
             Amount: amount);
 
         _paymentsRepository.Add(payment);
+        _metrics?.RecordPayment(payment.Status == PaymentStatus.Authorized ? "authorized" : "declined");
 
         _logger.LogInformation(
             "Processed payment {PaymentId} with status {Status} for {Amount} {Currency}.",
@@ -97,6 +107,7 @@ public class PaymentService : IPaymentService
         Payment? payment = _paymentsRepository.Get(id);
         if (payment is null)
         {
+            _logger.LogWarning("Payment {PaymentId} was not found.", id);
             return null;
         }
 
