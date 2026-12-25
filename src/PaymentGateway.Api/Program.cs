@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 using PaymentGateway.Api.Clients;
 using PaymentGateway.Api.Middleware;
@@ -54,11 +55,20 @@ builder.Services.AddSingleton<IPaymentsRepository, PaymentsRepository>();
 builder.Services.AddSingleton<IPaymentValidator, PaymentValidator>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 
-string bankSimulatorBaseUrl = builder.Configuration["BankSimulator:BaseUrl"] ?? "http://localhost:8080/";
-builder.Services.AddHttpClient<IBankClient, BankSimulatorClient>(client =>
+builder.Services.AddOptions<BankSimulatorOptions>()
+    .BindConfiguration(BankSimulatorOptions.SectionName)
+    .ValidateDataAnnotations()
+    .Validate(
+        options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out Uri? uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+        "BankSimulator:BaseUrl must be a valid absolute HTTP or HTTPS URI.")
+    .ValidateOnStart();
+
+builder.Services.AddHttpClient<IBankClient, BankSimulatorClient>((serviceProvider, client) =>
 {
-    client.BaseAddress = new Uri(bankSimulatorBaseUrl);
-    client.Timeout = TimeSpan.FromSeconds(10);
+    BankSimulatorOptions options = serviceProvider.GetRequiredService<IOptions<BankSimulatorOptions>>().Value;
+    client.BaseAddress = new Uri(options.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
 });
 
 var app = builder.Build();

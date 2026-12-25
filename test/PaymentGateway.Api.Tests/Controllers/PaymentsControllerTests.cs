@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 using PaymentGateway.Api.Clients;
 using PaymentGateway.Api.Controllers;
@@ -386,5 +387,19 @@ public class PaymentsControllerTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.TryGetValues(CorrelationIdMiddleware.HeaderName, out IEnumerable<string>? values));
         Assert.False(string.IsNullOrWhiteSpace(Assert.Single(values!)));
+    }
+
+    [Theory]
+    [InlineData("BankSimulator:BaseUrl", "not-a-valid-uri")]
+    [InlineData("BankSimulator:TimeoutSeconds", "0")]
+    public void Startup_WithInvalidBankSimulatorOptions_FailsFast(string key, string invalidValue)
+    {
+        using WebApplicationFactory<PaymentsController> factory = new WebApplicationFactory<PaymentsController>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting(key, invalidValue);
+            });
+
+        Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
     }
 }
