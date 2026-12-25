@@ -251,6 +251,7 @@ public class PaymentsControllerTests
         Assert.NotNull(result);
         Assert.Equal(PaymentStatus.Rejected, result!.Status);
         Assert.NotEmpty(result.Errors);
+        Assert.All(result.Errors, e => Assert.DoesNotContain("System.", e, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -272,32 +273,6 @@ public class PaymentsControllerTests
         Assert.Equal(PaymentStatus.Rejected, result!.Status);
         Assert.NotEmpty(result.Errors);
         Assert.Equal(0, bankClient.CallCount);
-    }
-
-    [Fact]
-    public async Task SwaggerDocument_ContainsValidPostPaymentRequestExample()
-    {
-        using WebApplicationFactory<PaymentsController> factory = CreateFactory();
-        using HttpClient client = factory.CreateClient();
-
-        HttpResponseMessage response = await client.GetAsync("/swagger/v1/swagger.json");
-        string json = await response.Content.ReadAsStringAsync();
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        using JsonDocument doc = JsonDocument.Parse(json);
-        JsonElement example = doc.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas")
-            .GetProperty("PostPaymentRequest")
-            .GetProperty("example");
-
-        Assert.Equal("2222405343248877", example.GetProperty("cardNumber").GetString());
-        Assert.Equal(12, example.GetProperty("expiryMonth").GetInt32());
-        Assert.True(example.GetProperty("expiryYear").GetInt32() > DateTime.UtcNow.Year);
-        Assert.Equal("GBP", example.GetProperty("currency").GetString());
-        Assert.Equal(1050, example.GetProperty("amount").GetInt32());
-        Assert.Equal("123", example.GetProperty("cvv").GetString());
     }
 
     [Fact]

@@ -88,18 +88,7 @@ public class PaymentService : IPaymentService
             payment.Amount,
             payment.Currency);
 
-        PostPaymentResponse response = new()
-        {
-            Id = payment.Id,
-            Status = payment.Status,
-            CardNumberLastFour = payment.CardNumberLastFour,
-            ExpiryMonth = payment.ExpiryMonth,
-            ExpiryYear = payment.ExpiryYear,
-            Currency = payment.Currency,
-            Amount = payment.Amount
-        };
-
-        return ProcessPaymentResult.Processed(response);
+        return ProcessPaymentResult.Processed(MapToPostResponse(payment));
     }
 
     public GetPaymentResponse? GetPayment(Guid id)
@@ -111,6 +100,25 @@ public class PaymentService : IPaymentService
             return null;
         }
 
+        return MapToGetResponse(payment);
+    }
+
+    private static PostPaymentResponse MapToPostResponse(Payment payment)
+    {
+        return new PostPaymentResponse
+        {
+            Id = payment.Id,
+            Status = payment.Status,
+            CardNumberLastFour = payment.CardNumberLastFour,
+            ExpiryMonth = payment.ExpiryMonth,
+            ExpiryYear = payment.ExpiryYear,
+            Currency = payment.Currency,
+            Amount = payment.Amount
+        };
+    }
+
+    private static GetPaymentResponse MapToGetResponse(Payment payment)
+    {
         return new GetPaymentResponse
         {
             Id = payment.Id,

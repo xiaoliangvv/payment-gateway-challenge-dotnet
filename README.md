@@ -74,8 +74,10 @@ curl -k https://localhost:7092/api/Payments/<payment-id>
 - `Controllers/PaymentsController.cs` — HTTP routing, status code mapping, and DTO responses.
 - `Services/PaymentService.cs` — Orchestrates validation, bank calls, and repository persistence.
 - `Validation/PaymentValidator.cs` — Validates card number, expiry month/year (via injected `TimeProvider`), currency, amount, and CVV.
-- `Clients/IBankClient.cs` & `Clients/BankSimulatorClient.cs` — Acquiring bank abstraction and typed `HttpClient` implementation communicating with `POST /payments` on the Mountebank bank simulator (`BankSimulator:BaseUrl` in `appsettings.json`).
+- `Clients/IBankClient.cs`, `Clients/BankSimulatorClient.cs` & `Clients/BankSimulatorOptions.cs` — Acquiring bank abstraction, typed `HttpClient` implementation communicating with `POST /payments` on the Mountebank bank simulator, and strongly-typed options (`BankSimulator:BaseUrl`, `BankSimulator:TimeoutSeconds`) validated on startup (`ValidateOnStart`).
 - `Repositories/PaymentsRepository.cs` — Thread-safe in-memory `ConcurrentDictionary<Guid, Payment>` repository.
+- `Middleware/CorrelationIdMiddleware.cs` — Propagates or generates `X-Correlation-Id` across response headers and structured log scopes.
+- `Observability/PaymentMetrics.cs` — Native .NET 8 `System.Diagnostics.Metrics.Meter` instruments (`payments.processed` counter and `bank.request.duration` histogram).
 
 ### C4 Container View
 
@@ -133,6 +135,8 @@ C4Component
 - **Card number & CVV types**: Stored/accepted as `string` rather than `int` to avoid integer overflow and preserve leading zeros (e.g., `CardNumberLastFour = "0015"`, `Cvv = "012"`).
 - **Security / PCI-DSS awareness**: Full card numbers and CVVs are never stored, returned in responses, or written to logs.
 - **Enum serialization**: `PaymentStatus` is serialized as string (`"Authorized"`, `"Declined"`, `"Rejected"`) via `JsonStringEnumConverter`.
+- **Synchronous `200 OK` response for `POST /api/Payments`**: Treated as a synchronous payment processing command whose outcome may be `Authorized` or `Declined`, returning `200 OK` with the created payment `id` and final `status` (rather than `201 Created`, which can be ambiguous for a `Declined` payment).
+- **Error contract separation (`400` vs `502`)**: Validation failures return `400 Bad Request` with `RejectedPaymentResponse` (`status: "Rejected"`, `errors: [...]`) to represent the domain `Rejected` state explicitly, while upstream bank unavailability/timeouts have no payment domain state and return standard RFC 7807 `ProblemDetails` (`502 Bad Gateway`). Model-binding/JSON parsing failures are sanitized so internal .NET/serializer type details are not exposed to callers.
 - **Upstream bank failure**: When the bank simulator returns `503` or times out, the gateway returns `502 Bad Gateway` and does not store an incomplete transaction.
 
 ## Future Improvements
@@ -143,5 +147,5 @@ The current implementation is intentionally kept lightweight for the challenge s
 - **Idempotency**: Support an `Idempotency-Key` header persisted alongside request hashes and responses to prevent duplicate charges on client retries or network timeouts.
 - **Security & multi-tenant isolation**: Add merchant authentication/authorization (API keys or OAuth 2.0 JWT) with strict `MerchantId` scoping so merchants can only retrieve their own payments, plus rate limiting and card tokenization/vaulting to further reduce PCI-DSS scope.
 - **Resilience & bank routing**: Add timeout and circuit-breaker policies around `IBankClient` (e.g., via `Microsoft.Extensions.Http.Resilience` / Polly) while avoiding blind retries on non-idempotent `POST` payment requests, and extend `IBankClient` to support multi-acquirer routing.
-- **Observability & operations**: Expose dedicated `/health/live` and `/health/ready` endpoints for Kubernetes/CI readiness probes, and integrate OpenTelemetry for distributed tracing, payment success/latency metrics, and centralized structured logging.
-- **CI/CD quality gates**: Run `dotnet test --filter "Category!=E2E"` on pull requests for fast feedback, then run `dotnet test --filter "Category=E2E"` against a deployed staging environment (`PaymentGateway__BaseUrl`) as a release gate before promoting to production.
+- **Observability & operations**: Export the existing `PaymentGateway.Api` `Meter` (`payments.processed`, `bank.request.duration`) and ASP.NET Core traces/logs via OpenTelemetry (OTLP/Prometheus) to a centralized backend, and split `/health` into `/health/live` and `/health/ready` (checking downstream dependencies) for Kubernetes probes.
+- **CI/CD quality gates**: Extend the existing GitHub Actions CI workflow (`.github/workflows/ci.yml` — restore, Release build, unit/integration tests, and Docker build) with a staging deployment and `Category=E2E` smoke gate (`PaymentGateway__BaseUrl`) before promoting to production.
