@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 
@@ -19,23 +21,43 @@ public class PaymentValidator : IPaymentValidator
         _timeProvider = timeProvider;
     }
 
-    public IReadOnlyList<ValidationError> Validate(PostPaymentRequest request)
+    public bool TryValidate(
+        PostPaymentRequest? request,
+        [NotNullWhen(true)] out ValidatedPaymentRequest? validatedRequest,
+        out IReadOnlyList<ValidationError> errors)
     {
-        List<ValidationError> errors = [];
+        List<ValidationError> errorList = [];
 
         if (request is null)
         {
-            errors.Add(new ValidationError("request", ValidationErrorCodes.RequestRequired, "Payment request is required."));
-            return errors;
+            errorList.Add(new ValidationError("request", ValidationErrorCodes.RequestRequired, "Payment request is required."));
+            validatedRequest = null;
+            errors = errorList;
+            return false;
         }
 
-        ValidateCardNumber(request.CardNumber, errors);
-        ValidateExpiryDate(request.ExpiryMonth, request.ExpiryYear, errors);
-        ValidateCurrency(request.Currency, errors);
-        ValidateAmount(request.Amount, errors);
-        ValidateCvv(request.Cvv, errors);
+        ValidateCardNumber(request.CardNumber, errorList);
+        ValidateExpiryDate(request.ExpiryMonth, request.ExpiryYear, errorList);
+        ValidateCurrency(request.Currency, errorList);
+        ValidateAmount(request.Amount, errorList);
+        ValidateCvv(request.Cvv, errorList);
 
-        return errors;
+        if (errorList.Count > 0)
+        {
+            validatedRequest = null;
+            errors = errorList;
+            return false;
+        }
+
+        validatedRequest = new ValidatedPaymentRequest(
+            CardNumber: request.CardNumber!,
+            ExpiryMonth: request.ExpiryMonth!.Value,
+            ExpiryYear: request.ExpiryYear!.Value,
+            Currency: request.Currency!,
+            Amount: request.Amount!.Value,
+            Cvv: request.Cvv!);
+        errors = [];
+        return true;
     }
 
     private static void ValidateCardNumber(string? cardNumber, List<ValidationError> errors)

@@ -32,8 +32,7 @@ public class PaymentService : IPaymentService
 
     public async Task<ProcessPaymentResult> ProcessPaymentAsync(PostPaymentRequest request, CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<ValidationError> errors = _validator.Validate(request);
-        if (errors.Count > 0)
+        if (!_validator.TryValidate(request, out ValidatedPaymentRequest? validated, out IReadOnlyList<ValidationError> errors))
         {
             _metrics?.RecordPayment("rejected");
             _logger.LogWarning(
@@ -42,20 +41,13 @@ public class PaymentService : IPaymentService
             return ProcessPaymentResult.Rejected(errors);
         }
 
-        string cardNumber = request.CardNumber!;
-        int expiryMonth = request.ExpiryMonth!.Value;
-        int expiryYear = request.ExpiryYear!.Value;
-        string currency = request.Currency!;
-        int amount = request.Amount!.Value;
-        string cvv = request.Cvv!;
-
         BankPaymentRequest bankRequest = new()
         {
-            CardNumber = cardNumber,
-            ExpiryDate = $"{expiryMonth:D2}/{expiryYear}",
-            Currency = currency,
-            Amount = amount,
-            Cvv = cvv
+            CardNumber = validated.CardNumber,
+            ExpiryDate = $"{validated.ExpiryMonth:D2}/{validated.ExpiryYear}",
+            Currency = validated.Currency,
+            Amount = validated.Amount,
+            Cvv = validated.Cvv
         };
 
         BankPaymentResponse bankResponse;
@@ -72,11 +64,11 @@ public class PaymentService : IPaymentService
         Payment payment = new(
             Id: Guid.NewGuid(),
             Status: bankResponse.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined,
-            CardNumberLastFour: cardNumber[^4..],
-            ExpiryMonth: expiryMonth,
-            ExpiryYear: expiryYear,
-            Currency: currency,
-            Amount: amount);
+            CardNumberLastFour: validated.CardNumber[^4..],
+            ExpiryMonth: validated.ExpiryMonth,
+            ExpiryYear: validated.ExpiryYear,
+            Currency: validated.Currency,
+            Amount: validated.Amount);
 
         _paymentsRepository.Add(payment);
         _metrics?.RecordPayment(payment.Status == PaymentStatus.Authorized ? "authorized" : "declined");
