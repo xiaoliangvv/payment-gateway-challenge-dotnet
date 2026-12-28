@@ -86,7 +86,7 @@ public class PaymentsControllerTests
             Amount: 1050);
 
         PaymentsRepository paymentsRepository = new();
-        paymentsRepository.Add(payment);
+        await paymentsRepository.AddAsync(payment);
 
         using WebApplicationFactory<PaymentsController> factory = CreateFactory(repository: paymentsRepository);
         using HttpClient client = factory.CreateClient();

@@ -40,15 +40,15 @@ public class PaymentServiceTests
 
         public int AddCount { get; private set; }
 
-        public void Add(Payment payment)
+        public Task AddAsync(Payment payment, CancellationToken cancellationToken = default)
         {
             AddCount++;
-            _inner.Add(payment);
+            return _inner.AddAsync(payment, cancellationToken);
         }
 
-        public Payment? Get(Guid id)
+        public Task<Payment?> GetAsync(Guid id, CancellationToken cancellationToken = default)
         {
-            return _inner.Get(id);
+            return _inner.GetAsync(id, cancellationToken);
         }
     }
 
@@ -118,7 +118,7 @@ public class PaymentServiceTests
         Assert.Equal("0015", result.Payment.CardNumberLastFour);
         Assert.Equal("04/2028", bankClient.LastRequest!.ExpiryDate);
 
-        GetPaymentResponse? stored = service.GetPayment(result.Payment.Id);
+        GetPaymentResponse? stored = await service.GetPaymentAsync(result.Payment.Id);
         Assert.NotNull(stored);
         Assert.Equal("0015", stored!.CardNumberLastFour);
         Assert.Equal(PaymentStatus.Authorized, stored.Status);
@@ -145,7 +145,7 @@ public class PaymentServiceTests
         Assert.NotNull(result.Payment);
         Assert.Equal(PaymentStatus.Declined, result.Payment!.Status);
 
-        GetPaymentResponse? stored = service.GetPayment(result.Payment.Id);
+        GetPaymentResponse? stored = await service.GetPaymentAsync(result.Payment.Id);
         Assert.NotNull(stored);
         Assert.Equal(PaymentStatus.Declined, stored!.Status);
     }

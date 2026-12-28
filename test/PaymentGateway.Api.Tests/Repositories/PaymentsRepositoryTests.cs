@@ -6,17 +6,17 @@ namespace PaymentGateway.Api.Tests.Repositories;
 public class PaymentsRepositoryTests
 {
     [Fact]
-    public void Get_UnknownId_ReturnsNull()
+    public async Task GetAsync_UnknownId_ReturnsNull()
     {
         PaymentsRepository repository = new();
 
-        Payment? result = repository.Get(Guid.NewGuid());
+        Payment? result = await repository.GetAsync(Guid.NewGuid());
 
         Assert.Null(result);
     }
 
     [Fact]
-    public async Task AddAndGet_ConcurrentOperations_AreThreadSafe()
+    public async Task AddAndGetAsync_ConcurrentOperations_AreThreadSafe()
     {
         PaymentsRepository repository = new();
         const int count = 100;
@@ -32,9 +32,9 @@ public class PaymentsRepositoryTests
                 Amount: 100 + i))
             .ToArray();
 
-        await Task.WhenAll(payments.Select(p => Task.Run(() => repository.Add(p))));
+        await Task.WhenAll(payments.Select(p => Task.Run(() => repository.AddAsync(p))));
 
-        Payment?[] retrieved = await Task.WhenAll(payments.Select(p => Task.Run(() => repository.Get(p.Id))));
+        Payment?[] retrieved = await Task.WhenAll(payments.Select(p => Task.Run(() => repository.GetAsync(p.Id))));
 
         Assert.All(retrieved, Assert.NotNull);
         for (int i = 0; i < count; i++)

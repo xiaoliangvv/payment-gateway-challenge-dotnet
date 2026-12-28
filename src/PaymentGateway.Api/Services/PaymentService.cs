@@ -70,7 +70,7 @@ public class PaymentService : IPaymentService
             Currency: validated.Currency,
             Amount: validated.Amount);
 
-        _paymentsRepository.Add(payment);
+        await _paymentsRepository.AddAsync(payment, cancellationToken);
         _metrics?.RecordPayment(payment.Status == PaymentStatus.Authorized ? "authorized" : "declined");
 
         _logger.LogInformation(
@@ -83,9 +83,9 @@ public class PaymentService : IPaymentService
         return ProcessPaymentResult.Processed(MapToPostResponse(payment));
     }
 
-    public GetPaymentResponse? GetPayment(Guid id)
+    public async Task<GetPaymentResponse?> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        Payment? payment = _paymentsRepository.Get(id);
+        Payment? payment = await _paymentsRepository.GetAsync(id, cancellationToken);
         if (payment is null)
         {
             _logger.LogWarning("Payment {PaymentId} was not found.", id);

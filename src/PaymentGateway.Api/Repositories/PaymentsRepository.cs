@@ -8,13 +8,17 @@ public class PaymentsRepository : IPaymentsRepository
 {
     private readonly ConcurrentDictionary<Guid, Payment> _payments = new();
 
-    public void Add(Payment payment)
+    public Task AddAsync(Payment payment, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         _payments[payment.Id] = payment;
+        return Task.CompletedTask;
     }
 
-    public Payment? Get(Guid id)
+    public Task<Payment?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return _payments.TryGetValue(id, out Payment? payment) ? payment : null;
+        cancellationToken.ThrowIfCancellationRequested();
+        Payment? payment = _payments.TryGetValue(id, out Payment? found) ? found : null;
+        return Task.FromResult(payment);
     }
 }

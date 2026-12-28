@@ -40,9 +40,9 @@ public class PaymentsController : ControllerBase
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(GetPaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult<GetPaymentResponse> GetPayment(Guid id)
+    public async Task<ActionResult<GetPaymentResponse>> GetPaymentAsync(Guid id, CancellationToken cancellationToken)
     {
-        GetPaymentResponse? payment = _paymentService.GetPayment(id);
+        GetPaymentResponse? payment = await _paymentService.GetPaymentAsync(id, cancellationToken);
         if (payment is null)
         {
             return NotFound();

@@ -6,5 +6,5 @@ namespace PaymentGateway.Api.Services;
 public interface IPaymentService
 {
     Task<ProcessPaymentResult> ProcessPaymentAsync(PostPaymentRequest request, CancellationToken cancellationToken = default);
-    GetPaymentResponse? GetPayment(Guid id);
+    Task<GetPaymentResponse?> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default);
 }

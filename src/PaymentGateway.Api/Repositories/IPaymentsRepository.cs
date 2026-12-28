@@ -4,6 +4,6 @@ namespace PaymentGateway.Api.Repositories;
 
 public interface IPaymentsRepository
 {
-    void Add(Payment payment);
-    Payment? Get(Guid id);
+    Task AddAsync(Payment payment, CancellationToken cancellationToken = default);
+    Task<Payment?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 }
