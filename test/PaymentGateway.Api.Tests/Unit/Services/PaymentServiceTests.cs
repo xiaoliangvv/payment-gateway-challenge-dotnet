@@ -8,12 +8,14 @@ using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Repositories;
 using PaymentGateway.Api.Services;
+using PaymentGateway.Api.Tests.TestHelpers;
 using PaymentGateway.Api.Validation;
 
-namespace PaymentGateway.Api.Tests.Services;
+namespace PaymentGateway.Api.Tests.Unit.Services;
 
 public class PaymentServiceTests
 {
+    private static readonly DateTimeOffset FixedUtcNow = new(2026, 6, 15, 0, 0, 0, TimeSpan.Zero);
     private sealed class StubBankClient : IBankClient
     {
         private readonly Func<BankPaymentRequest, Task<BankPaymentResponse>> _handler;
@@ -52,14 +54,6 @@ public class PaymentServiceTests
         }
     }
 
-    private sealed class FakeTimeProvider : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow()
-        {
-            return new DateTimeOffset(2026, 6, 15, 0, 0, 0, TimeSpan.Zero);
-        }
-    }
-
     private static PostPaymentRequest CreateValidRequest(string cardNumber = "2222405343240015", int expiryMonth = 4)
     {
         return new PostPaymentRequest
@@ -79,7 +73,7 @@ public class PaymentServiceTests
         StubBankClient bankClient = new(_ => Task.FromResult(new BankPaymentResponse { Authorized = true }));
         SpyPaymentsRepository repository = new();
         PaymentService service = new(
-            new PaymentValidator(new FakeTimeProvider()),
+            new PaymentValidator(new FakeTimeProvider(FixedUtcNow)),
             bankClient,
             repository,
             NullLogger<PaymentService>.Instance);
@@ -105,7 +99,7 @@ public class PaymentServiceTests
         }));
         PaymentsRepository repository = new();
         PaymentService service = new(
-            new PaymentValidator(new FakeTimeProvider()),
+            new PaymentValidator(new FakeTimeProvider(FixedUtcNow)),
             bankClient,
             repository,
             NullLogger<PaymentService>.Instance);
@@ -134,7 +128,7 @@ public class PaymentServiceTests
         }));
         PaymentsRepository repository = new();
         PaymentService service = new(
-            new PaymentValidator(new FakeTimeProvider()),
+            new PaymentValidator(new FakeTimeProvider(FixedUtcNow)),
             bankClient,
             repository,
             NullLogger<PaymentService>.Instance);
@@ -157,7 +151,7 @@ public class PaymentServiceTests
             throw new BankClientException("Unavailable", HttpStatusCode.ServiceUnavailable));
         SpyPaymentsRepository repository = new();
         PaymentService service = new(
-            new PaymentValidator(new FakeTimeProvider()),
+            new PaymentValidator(new FakeTimeProvider(FixedUtcNow)),
             bankClient,
             repository,
             NullLogger<PaymentService>.Instance);

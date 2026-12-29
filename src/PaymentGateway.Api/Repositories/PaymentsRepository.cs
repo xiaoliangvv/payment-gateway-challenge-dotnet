@@ -10,8 +10,14 @@ public class PaymentsRepository : IPaymentsRepository
 
     public Task AddAsync(Payment payment, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(payment);
         cancellationToken.ThrowIfCancellationRequested();
-        _payments[payment.Id] = payment;
+
+        if (!_payments.TryAdd(payment.Id, payment))
+        {
+            throw new InvalidOperationException($"Payment with ID '{payment.Id}' already exists.");
+        }
+
         return Task.CompletedTask;
     }
 

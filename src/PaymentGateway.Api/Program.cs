@@ -1,11 +1,9 @@
 using System.Text.Json.Serialization;
 
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 using PaymentGateway.Api.Clients;
 using PaymentGateway.Api.Middleware;
-using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Observability;
 using PaymentGateway.Api.Repositories;
 using PaymentGateway.Api.Services;
@@ -24,40 +22,6 @@ builder.Services.AddControllers()
 
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
-
-builder.Services.Configure<ApiBehaviorOptions>(options =>
-{
-    options.InvalidModelStateResponseFactory = context =>
-    {
-        List<ValidationError> errors = context.ModelState
-            .Where(kvp => kvp.Value?.Errors.Count > 0)
-            .Select(kvp =>
-            {
-                string field = kvp.Key.TrimStart('$', '.');
-                return string.IsNullOrWhiteSpace(field) || field == "request"
-                    ? new ValidationError(
-                        "request",
-                        ValidationErrorCodes.InvalidPayload,
-                        "Invalid request payload. Ensure the body is valid JSON with expected field types.")
-                    : new ValidationError(
-                        field,
-                        ValidationErrorCodes.InvalidFieldFormat,
-                        $"Invalid value for field '{field}'.");
-            })
-            .Distinct()
-            .ToList();
-
-        if (errors.Count == 0)
-        {
-            errors.Add(new ValidationError("request", ValidationErrorCodes.InvalidPayload, "Invalid request payload."));
-        }
-
-        return new BadRequestObjectResult(new RejectedPaymentResponse
-        {
-            Errors = errors
-        });
-    };
-});
 
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();

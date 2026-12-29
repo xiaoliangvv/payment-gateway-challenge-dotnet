@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 
+using PaymentGateway.Api.Filters;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Services;
@@ -18,6 +19,7 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpPost]
+    [RejectedPaymentModelStateFilter]
     [ProducesResponseType(typeof(PostPaymentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RejectedPaymentResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]

@@ -1,7 +1,7 @@
 using PaymentGateway.Api.Models;
 using PaymentGateway.Api.Repositories;
 
-namespace PaymentGateway.Api.Tests.Repositories;
+namespace PaymentGateway.Api.Tests.Unit.Repositories;
 
 public class PaymentsRepositoryTests
 {
@@ -13,6 +13,27 @@ public class PaymentsRepositoryTests
         Payment? result = await repository.GetAsync(Guid.NewGuid());
 
         Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task AddAsync_DuplicateId_ThrowsInvalidOperationExceptionAndPreservesOriginal()
+    {
+        PaymentsRepository repository = new();
+        Guid id = Guid.NewGuid();
+        Payment original = new(
+            Id: id,
+            Status: PaymentStatus.Authorized,
+            CardNumberLastFour: "0015",
+            ExpiryMonth: 12,
+            ExpiryYear: 2028,
+            Currency: "GBP",
+            Amount: 1000);
+        Payment duplicate = original with { Amount = 9999 };
+
+        await repository.AddAsync(original);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => repository.AddAsync(duplicate));
+        Assert.Equal(original, await repository.GetAsync(id));
     }
 
     [Fact]

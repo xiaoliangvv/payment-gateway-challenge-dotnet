@@ -1,26 +1,12 @@
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Tests.TestHelpers;
 using PaymentGateway.Api.Validation;
 
-namespace PaymentGateway.Api.Tests.Validation;
+namespace PaymentGateway.Api.Tests.Unit.Validation;
 
 public class PaymentValidatorTests
 {
-    private sealed class FakeTimeProvider : TimeProvider
-    {
-        private readonly DateTimeOffset _utcNow;
-
-        public FakeTimeProvider(DateTimeOffset utcNow)
-        {
-            _utcNow = utcNow;
-        }
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            return _utcNow;
-        }
-    }
-
     private readonly PaymentValidator _validator = new(new FakeTimeProvider(new DateTimeOffset(2026, 6, 15, 0, 0, 0, TimeSpan.Zero)));
 
     private static PostPaymentRequest CreateValidRequest()

@@ -20,7 +20,7 @@ using PaymentGateway.Api.Observability;
 using PaymentGateway.Api.Repositories;
 using PaymentGateway.Api.Validation;
 
-namespace PaymentGateway.Api.Tests.Controllers;
+namespace PaymentGateway.Api.Tests.Integration;
 
 public class PaymentsControllerTests
 {

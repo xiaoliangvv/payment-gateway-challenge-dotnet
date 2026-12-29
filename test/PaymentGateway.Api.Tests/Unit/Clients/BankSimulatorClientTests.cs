@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PaymentGateway.Api.Clients;
 using PaymentGateway.Api.Observability;
 
-namespace PaymentGateway.Api.Tests.Clients;
+namespace PaymentGateway.Api.Tests.Unit.Clients;
 
 public class BankSimulatorClientTests
 {
