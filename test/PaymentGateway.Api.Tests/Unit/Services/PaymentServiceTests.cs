@@ -13,6 +13,7 @@ using PaymentGateway.Api.Validation;
 
 namespace PaymentGateway.Api.Tests.Unit.Services;
 
+[Trait("Category", "Unit")]
 public class PaymentServiceTests
 {
     private static readonly DateTimeOffset FixedUtcNow = new(2026, 6, 15, 0, 0, 0, TimeSpan.Zero);

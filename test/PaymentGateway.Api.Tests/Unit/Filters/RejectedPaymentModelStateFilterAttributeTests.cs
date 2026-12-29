@@ -12,6 +12,7 @@ using PaymentGateway.Api.Validation;
 
 namespace PaymentGateway.Api.Tests.Unit.Filters;
 
+[Trait("Category", "Unit")]
 public class RejectedPaymentModelStateFilterAttributeTests
 {
     private readonly RejectedPaymentModelStateFilterAttribute _filter = new();

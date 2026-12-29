@@ -5,6 +5,7 @@ using PaymentGateway.Api.Validation;
 
 namespace PaymentGateway.Api.Tests.Unit.Validation;
 
+[Trait("Category", "Unit")]
 public class PaymentValidatorTests
 {
     private readonly PaymentValidator _validator = new(new FakeTimeProvider(new DateTimeOffset(2026, 6, 15, 0, 0, 0, TimeSpan.Zero)));

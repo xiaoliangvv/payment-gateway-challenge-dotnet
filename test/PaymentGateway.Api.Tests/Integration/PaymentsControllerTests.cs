@@ -22,6 +22,7 @@ using PaymentGateway.Api.Validation;
 
 namespace PaymentGateway.Api.Tests.Integration;
 
+[Trait("Category", "Integration")]
 public class PaymentsControllerTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

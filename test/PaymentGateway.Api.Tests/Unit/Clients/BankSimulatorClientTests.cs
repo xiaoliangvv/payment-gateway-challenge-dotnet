@@ -10,6 +10,7 @@ using PaymentGateway.Api.Observability;
 
 namespace PaymentGateway.Api.Tests.Unit.Clients;
 
+[Trait("Category", "Unit")]
 public class BankSimulatorClientTests
 {
     private sealed class StubHttpMessageHandler : HttpMessageHandler

@@ -7,21 +7,14 @@ ASP.NET Core 8 Web API implementation for the Checkout.com Payment Gateway chall
 - [Running Locally](#running-locally)
 - [API Overview](#api-overview)
 - [Architecture](#architecture)
-- [Configuration & Observability](#configuration--observability)
+- [Observability](#observability)
 - [Testing Strategy](#testing-strategy)
 - [Key Design Decisions & Assumptions](#key-design-decisions--assumptions)
 - [Future Improvements](#future-improvements)
 
 ## Running Locally
 
-### Option A: Run everything with Docker Compose (Recommended)
-
-```bash
-docker compose up -d --build
-```
-The API is available at `http://localhost:5067` (Swagger UI at `http://localhost:5067/swagger`, health check at `http://localhost:5067/health`), connected to the bank simulator over the Docker network.
-
-### Option B: Run the API locally with .NET SDK
+### Option A: Run the API locally with .NET SDK
 
 1. Start the bank simulator:
    ```bash
@@ -32,6 +25,22 @@ The API is available at `http://localhost:5067` (Swagger UI at `http://localhost
    dotnet run --project src/PaymentGateway.Api
    ```
    Swagger UI is available at `https://localhost:7092/swagger` (`http://localhost:5067` redirects to HTTPS locally).
+
+### Option B: Run everything with Docker Compose
+
+```bash
+docker compose up -d --build
+```
+The API is available at `http://localhost:5067` (Swagger UI at `http://localhost:5067/swagger`, health check at `http://localhost:5067/health`), connected to the bank simulator over the Docker network.
+
+### Configuration
+
+`BankSimulatorOptions` is bound from `appsettings.json` (overridable via environment variables) and validated fail-fast at startup:
+
+| Key | Environment Variable | Default | Validation |
+| --- | --- | --- | --- |
+| `BankSimulator:BaseUrl` | `BankSimulator__BaseUrl` | `http://localhost:8080/` | Required; valid absolute `http`/`https` URI. |
+| `BankSimulator:TimeoutSeconds` | `BankSimulator__TimeoutSeconds` | `10` | Integer in range `1`–`300`. |
 
 ## API Overview
 
@@ -45,64 +54,75 @@ See **[Full API Reference (`docs/api.md`)](docs/api.md)** for request/response s
 
 ## Architecture
 
-The gateway follows a clean layered design with explicit dependency boundaries (`Controller -> Service -> Validator / IBankClient / Repository`), packaged alongside the Mountebank bank simulator in Docker Compose.
+The gateway follows a clean layered design with explicit dependency boundaries (`HTTP -> Application & Domain -> Infrastructure` via interfaces), packaged alongside the Mountebank bank simulator in Docker Compose.
 
 ![Payment Gateway Architecture](docs/architecture.drawio.svg)
 
-### Key Components
+### Architectural Layers
 
-- `Controllers/PaymentsController.cs` — HTTP routing, status code mapping, and DTO responses.
-- `Services/PaymentService.cs` — Orchestrates validation, bank calls, and repository persistence.
-- `Validation/PaymentValidator.cs` & `Validation/ValidationErrorCodes.cs` — Validates card number, expiry month/year (via injected `TimeProvider`), currency, amount, and CVV, returning structured `ValidationError(Field, Code, Message)` items.
-- `Clients/IBankClient.cs`, `Clients/BankSimulatorClient.cs` & `Clients/BankSimulatorOptions.cs` — Acquiring bank abstraction, typed `HttpClient` communicating with `POST /payments` on the Mountebank bank simulator, and startup-validated options.
-- `Repositories/PaymentsRepository.cs` — Thread-safe in-memory `ConcurrentDictionary<Guid, Payment>` repository.
-- `Middleware/CorrelationIdMiddleware.cs` — Propagates or generates `X-Correlation-Id` across response headers and log scopes.
-- `Observability/PaymentMetrics.cs` — Native .NET 8 `Meter` instruments for payment outcomes and bank latency.
+- **HTTP Layer** — Owns transport concerns only: request routing, correlation ID propagation, model-binding error sanitization, HTTP status code mapping, and DTO serialization. Controllers stay thin and never call repositories or external clients directly.
+- **Application & Domain Layer** — Owns payment use-case orchestration, validation rules, and domain models, depending only on abstractions.
+- **Infrastructure Layer** — Implements external I/O and storage behind interfaces so concrete adapters (e.g., a real acquiring bank or PostgreSQL) can replace the simulator/in-memory implementations without changing application logic.
+- **Cross-Cutting Observability** — Exposing Logging, Metrics and Health check.
 
-## Configuration & Observability
+## Observability
 
-### Configuration (`BankSimulatorOptions`)
+### Structured Logging & Correlation
 
-Bound from the `BankSimulator` section in `appsettings.json` (overridable via environment variables) and validated fail-fast at startup (`ValidateDataAnnotations()` + absolute HTTP/HTTPS URI check + `ValidateOnStart()`):
+`Logging:Console:IncludeScopes: true` attaches `X-Correlation-Id` to every log entry via `BeginScope`; full card numbers and CVVs are never logged.
 
-| Key | Environment Variable | Default | Validation |
+| Event | Level | Key Structured Fields |
+| --- | --- | --- |
+| **Payment outcomes** | `Information` | `PaymentId`, `Status` (`Authorized` / `Declined`), `Amount`, `Currency` |
+| **Validation rejections** | `Warning` | `ErrorCount` |
+| **Missing payment lookups** | `Warning` | `PaymentId` (`404 Not Found`) |
+| **Bank response (2xx)** | `Information` | `StatusCode`, `Authorized`, `ElapsedMs` |
+| **Bank non-2xx HTTP status** | `Warning` | `StatusCode`, `ElapsedMs` |
+| **Bank timeout / network / invalid payload** | `Error` | `ElapsedMs`, exception details |
+
+### Metrics (`PaymentGateway.Api` meter)
+
+| Metric | Type | Unit | Tags |
 | --- | --- | --- | --- |
-| `BankSimulator:BaseUrl` | `BankSimulator__BaseUrl` | `http://localhost:8080/` | Required; valid absolute `http`/`https` URI. |
-| `BankSimulator:TimeoutSeconds` | `BankSimulator__TimeoutSeconds` | `10` | Integer in range `1`–`300`. |
+| `payments.processed` | Counter | — | `outcome`: `authorized`, `declined`, `rejected`, `bank_unavailable` |
+| `bank.request.duration` | Histogram | `ms` | `result`: `success`, `http_error`, `timeout`, `network_error`, `invalid_response` |
 
-### Observability
+Inspect live metrics locally:
 
-- **Structured logs & correlation** (`Logging:Console:IncludeScopes: true` attaches `X-Correlation-Id` to every entry; full card numbers and CVVs are never logged):
-  - **Payment outcomes** (`Information`): `PaymentId`, `Status` (`Authorized` / `Declined`), `Amount`, and `Currency`.
-  - **Validation rejections** (`Warning`): rejected `ErrorCount`.
-  - **Missing payment lookups** (`Warning`): `PaymentId` on `404 Not Found`.
-  - **Acquiring bank calls** (`Information` / `Warning` / `Error`): HTTP status code, authorization result, elapsed `ms`, and timeout/network/invalid-payload failures.
-- **Metrics (`PaymentGateway.Api` meter)**:
-  - `payments.processed` (Counter, tag `outcome`: `authorized`, `declined`, `rejected`, `bank_unavailable`)
-  - `bank.request.duration` (Histogram in `ms`, tag `result`: `success`, `http_error`, `timeout`, `network_error`, `invalid_response`)
-  - Inspect locally with `dotnet-counters monitor -n PaymentGateway.Api --counters PaymentGateway.Api`.
+```bash
+dotnet-counters monitor -n PaymentGateway.Api --counters PaymentGateway.Api
+```
 
 ## Testing Strategy
 
 | Layer | Scope | Requires Docker? | Command |
 | --- | --- | --- | --- |
-| **Unit Tests** | `PaymentValidator` (with `FakeTimeProvider`), `PaymentService`, `BankSimulatorClient` (HTTP errors, timeouts, caller cancellation, metrics), `PaymentsRepository` (thread safety). | No | `dotnet test --filter "Category!=E2E"` |
-| **In-Process Integration** | Full ASP.NET Core pipeline via `WebApplicationFactory` (routing, strict JSON, structured error codes, PCI masking, `/health`, `X-Correlation-Id`, metrics, fail-fast options validation). | No | `dotnet test --filter "Category!=E2E"` |
-| **Live E2E Tests** | Real HTTP calls against running API + Mountebank bank simulator (`Authorized`, `Declined`, `Rejected`, `502 Bad Gateway`). Override URL via `PaymentGateway__BaseUrl`. | Yes | `dotnet test --filter "Category=E2E"` |
+| **Unit (`Unit/`)** | Isolated validation, filter, service, client, and repository behavior using deterministic doubles (`FakeTimeProvider`, stubbed HTTP/bank clients). | No | `dotnet test --filter "Category=Unit"` |
+| **Integration (`Integration/`)** | Full ASP.NET Core pipeline via `WebApplicationFactory` with a fake `IBankClient` (HTTP contracts, error sanitization, middleware, metrics, startup config validation). | No | `dotnet test --filter "Category=Integration"` |
+| **Live E2E (`E2E/`)** | End-to-end HTTP flows against the running API and Mountebank simulator (configurable via `PaymentGateway__BaseUrl`). | Yes | `dotnet test --filter "Category=E2E"` |
 
-GitHub Actions CI (`.github/workflows/ci.yml`) automatically runs restore, Release build, all non-E2E tests, and `docker build` on every push and pull request.
+Run all offline tests (Unit + Integration) together with `dotnet test --filter "Category!=E2E"`. GitHub Actions CI (`.github/workflows/ci.yml`) automatically runs restore, Release build, all non-E2E tests, and `docker build` on every push and pull request.
 
 ## Key Design Decisions & Assumptions
+
+### Domain & Validation Rules （beyond the requirement）
 
 - **Supported currencies**: Validates against 3 uppercase ISO 4217 currency codes: `GBP`, `USD`, and `EUR`.
 - **Expiry date**: A card expiring in the current month and year is considered valid through the end of that month (`(year > now.Year) || (year == now.Year && month >= now.Month)`).
 - **Amount**: Must be a positive integer (`> 0`) in the minor currency unit; zero and negative amounts are rejected.
+
+### API Contract & Failure Handling
+
+- **Synchronous `200 OK` response for `POST /api/Payments`**: Treated as a synchronous payment processing command whose outcome may be `Authorized` or `Declined`, returning `200 OK` with the created payment `id` and final `status` (rather than `201 Created`, which can be ambiguous for a `Declined` payment).
+- **Enum serialization**: `PaymentStatus` is serialized as string (`"Authorized"`, `"Declined"`, `"Rejected"`) via `JsonStringEnumConverter` rather than an integer.
+- **Error contract separation (`400` vs `502`)**: Validation failures return `400 Bad Request` with `RejectedPaymentResponse` (`status: "Rejected"`, structured `errors: [{ field, code, message }]` with stable machine-readable error codes) to represent the domain `Rejected` state explicitly, while upstream bank unavailability/timeouts have no payment domain state and return standard RFC 7807 `ProblemDetails` (`502 Bad Gateway`) without storing an incomplete transaction.
+
+### Security & Data Representation
+
 - **Card number & CVV types**: Stored/accepted as `string` rather than `int` to avoid integer overflow and preserve leading zeros (e.g., `CardNumberLastFour = "0015"`, `Cvv = "012"`).
 - **Security / Compliance awareness**: Full card numbers and CVVs are never stored, returned in responses, or written to logs.
-- **Enum serialization**: `PaymentStatus` is serialized as string (`"Authorized"`, `"Declined"`, `"Rejected"`) via `JsonStringEnumConverter` rather than an integer.
-- **Synchronous `200 OK` response for `POST /api/Payments`**: Treated as a synchronous payment processing command whose outcome may be `Authorized` or `Declined`, returning `200 OK` with the created payment `id` and final `status` (rather than `201 Created`, which can be ambiguous for a `Declined` payment).
-- **Error contract separation (`400` vs `502`)**: Validation failures return `400 Bad Request` with `RejectedPaymentResponse` (`status: "Rejected"`, structured `errors: [{ field, code, message }]` with stable machine-readable error codes) to represent the domain `Rejected` state explicitly, while upstream bank unavailability/timeouts have no payment domain state and return standard RFC 7807 `ProblemDetails` (`502 Bad Gateway`). Model-binding/JSON parsing failures are sanitized into structured error codes (`INVALID_PAYLOAD` / `INVALID_FIELD_FORMAT`) so internal .NET/serializer type details are not exposed to callers.
-- **Upstream bank failure**: When the bank simulator returns `503` or times out, the gateway returns `502 Bad Gateway` and does not store an incomplete transaction.
+- **Parse, don't validate**: `PostPaymentRequest` keeps nullable fields so JSON deserialization distinguishes omitted fields from `0` and `PaymentValidator` reports all errors in a single pass; `TryValidate` emits a non-nullable `ValidatedPaymentRequest` so `PaymentService` operates without null-forgiving (`!`/`.Value`) assertions.
+- **Malformed JSON / binding failures sanitization**: `RejectedPaymentModelStateFilterAttribute` applies only to `POST /api/Payments` sanitizing malformed JSON / binding failures into `INVALID_PAYLOAD` / `INVALID_FIELD_FORMAT` without coupling future endpoints to `RejectedPaymentResponse` or leaking internal .NET serializer details.
 
 ## Future Improvements
 

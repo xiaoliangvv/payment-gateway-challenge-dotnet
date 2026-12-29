@@ -3,6 +3,7 @@ using PaymentGateway.Api.Repositories;
 
 namespace PaymentGateway.Api.Tests.Unit.Repositories;
 
+[Trait("Category", "Unit")]
 public class PaymentsRepositoryTests
 {
     [Fact]
